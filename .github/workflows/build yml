@@ -1,0 +1,62 @@
+name: Build ParkPin APK
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unzip archive or flatten subfolder if needed
+        run: |
+          for z in *.zip; do
+            if [ -f "$z" ]; then
+              unzip -qo "$z" -d _unzip_tmp
+              for sub in _unzip_tmp/*; do
+                if [ -d "$sub" ] && [ -f "$sub/settings.gradle.kts" ]; then
+                  cp -rf "$sub"/* .
+                fi
+              done
+              if [ -f "_unzip_tmp/settings.gradle.kts" ]; then
+                cp -rf _unzip_tmp/* .
+              fi
+              rm -rf _unzip_tmp
+            fi
+          done
+          for sub in */; do
+            if [ "$sub" != "app/" ] && [ "$sub" != "gradle/" ] && [ -f "${sub}settings.gradle.kts" ]; then
+              cp -rf "${sub}"* .
+            fi
+          done
+          chmod +x gradlew
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v3
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 35 & Build Tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ParkPin-Debug-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
